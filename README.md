@@ -11,6 +11,30 @@ uv run uvicorn vault_annotation.app:app --port 8010 --workers 1   # docs at /doc
 uv run pytest
 ```
 
+## Docker
+
+```bash
+./run.sh                 # build the image if missing, then (re)start the container on port 8010
+./run.sh --build         # rebuild first
+./run.sh index kofam_stack bakta interproscan proteins   # build presence indexes, then exit
+docker logs -f vault-annotation-service
+```
+
+`run.sh` mounts the host folders below at fixed paths inside the container. Override any of them from the environment
+(e.g. `AQ_ROOT=... PORT=8020 ./run.sh`):
+
+| host (env var, default) | container | mode | what |
+|---|---|---|---|
+| `AQ_ROOT` `/storage/fliu/data/vault/annotation_quality` | `/data/annotation_quality` | ro | annotation stacks + `proteins/` |
+| `DATA_DIR` `/storage/fliu/data/vault_annotation_service` | `/data/service` | rw | `index/`, `overlay.sqlite` |
+| `BIOSEED_DIR` `/home/fliu/bioseed_tools` | `/data/bioseed_tools` | ro | kofam/bakta/interproscan job folders |
+| `FUNCFINDER_SCRIPTS` `/home/fliu/FuncFinder/scripts` | `/opt/funcfinder/scripts` | ro | result parsers |
+
+The container runs as the calling user (`RUN_AS`, default `$(id -u):$(id -g)`) so it can write `DATA_DIR`.
+`DOCKER_NETWORK` (default `host`) must reach the broker (`VA_BROKER_URL`, default `redis://bioseed_redis:6379/10`).
+On a host where `bioseed_redis` is a container name, pass that container's network instead.
+`VA_ENABLED_METHODS`, `VA_QUEUES`, `VA_TASKS` and the other `VA_*` settings are passed through to the container.
+
 ## Endpoints
 
 | Method | Path | |
@@ -64,6 +88,6 @@ The barrier lives in one process: **run a single worker**.
 
 ## Settings (`VA_*` env)
 
-`AQ_ROOT`, `DATA_DIR` (default `/storage/fliu/data/vault_annotation_service`), `BATCH_THRESHOLD`, `MAX_WAIT_S`,
+`AQ_ROOT`, `DATA_DIR` (default `/storage/fliu/data/vault_annotation_service`), `BIOSEED_DIR`, `BATCH_THRESHOLD`, `MAX_WAIT_S`,
 `MAX_BATCH`, `ENABLED_METHODS`, `QUEUES`, `TASKS`, `RUNNER` (`celery` | `mock`), `BROKER_URL` (default `redis://bioseed_redis:6379/10`),
 `FUNCFINDER_SCRIPTS` (its `extract_kofam`, `extract_interproscan`, `memloc` parsers are reused), `CORS_ORIGINS`.

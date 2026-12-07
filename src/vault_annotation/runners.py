@@ -29,7 +29,6 @@ from typing import Any, Callable, Protocol
 
 from .config import Settings
 
-BIOSEED = Path("/home/fliu/bioseed_tools")
 KOFAM_DB = "2025-11-03"
 INTERPRO_APPL = "Pfam,NCBIfam,HAMAP,PIRSF"
 EXTENDED = re.compile("[ARNDCQEGHILKMFPOSUTWYVBZXJ]+")
@@ -44,7 +43,7 @@ class MethodSpec:
     accepts: re.Pattern
     max_length: int | None
     build: Callable[[int, str, dict[str, str]], dict[str, Any]]  # -> send_task args/kwargs
-    run_dir: Path | None = None
+    run_dir: Path | None = None  # relative to settings.bioseed_dir
     fetch: dict | None = None  # results returned through celery (<module>.get_result / <module>.delete)
     threads: int | None = None
     extra: dict = field(default_factory=dict)
@@ -55,15 +54,15 @@ SPECS: dict[str, MethodSpec] = {
     "kofam": MethodSpec(
         "kofam_scan.exec_annotation", "kofam_scan", EXTENDED, 100_000,
         lambda t, n, p: {"args": [t, n, KOFAM_DB, p, "mapper"]},
-        run_dir=BIOSEED / "kofam_scan/run"),
+        run_dir=Path("kofam_scan/run")),
     "bakta": MethodSpec(
         "bakta.bakta_proteins", "bakta", EXTENDED, 100_000,
         lambda t, n, p: {"args": [t, n, p, False, False]},
-        run_dir=BIOSEED / "bakta/run/proteins"),
+        run_dir=Path("bakta/run/proteins")),
     "interproscan": MethodSpec(
         "interproscan.interproscan", "interproscan", STANDARD, 100_000,
         lambda t, n, p: {"args": [t, n, p, "TSV", INTERPRO_APPL]},
-        run_dir=BIOSEED / "interproscan/run"),
+        run_dir=Path("interproscan/run")),
     "signalp6": MethodSpec(
         "signalp6.run", "signalp6", STANDARD_X, None,
         lambda t, n, p: {"kwargs": dict(threads=t, name=n, proteins=p, organism="other", mode="fast",
@@ -153,6 +152,7 @@ class CeleryRunner:
         self.queue = settings.queues.get(method, self.spec.queue)
         module = self.task.rsplit(".", 1)[0]
         self.get_task, self.delete_task = f"{module}.get_result", f"{module}.delete"
+        self.run_dir = settings.bioseed_dir / self.spec.run_dir if self.spec.run_dir else None
 
     def start(self, name: str, proteins: dict[str, str]) -> str:
         threads = self.spec.threads or self.s.celery_threads
@@ -191,7 +191,7 @@ class CeleryRunner:
     # -- per-method parsing ------------------------------------------------------------------
     def _collect_kofam(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
         ek = funcfinder("extract_kofam", self.s.funcfinder_scripts)
-        job = self.spec.run_dir / name
+        job = self.run_dir / name
         assigned = ek.read_assignments(job)
         hits, best, picked, n_blocks, n_ok = ek.scan_tabular(job, assigned)
         if n_blocks != n_ok:
@@ -213,7 +213,7 @@ class CeleryRunner:
 
     def _collect_interproscan(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
         ei = funcfinder("extract_interproscan", self.s.funcfinder_scripts)
-        cols = ei.read_tsv(self.spec.run_dir / name / "output.tsv")
+        cols = ei.read_tsv(self.run_dir / name / "output.tsv")
         hits: dict[str, list] = {h: [] for h in proteins}
         for r in zip(*(cols[c] for c in ei.TSV_COLUMNS)):
             r = dict(zip(ei.TSV_COLUMNS, r))
@@ -231,7 +231,7 @@ class CeleryRunner:
 
     def _collect_bakta(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
         # raw Bakta feature per protein (the stack's flattened columns come from extract_bakta.py)
-        res = json.loads((self.spec.run_dir / name / "results/input.json").read_text())
+        res = json.loads((self.run_dir / name / "results/input.json").read_text())
         return {f["id"]: {**f, "hash": f["id"], "run": name} for f in res["features"] if f.get("id") in proteins}
 
     def _fetch_text(self, name: str) -> str:

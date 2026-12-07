@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     mock_delay_s: float = 1.0
     broker_url: str = "redis://bioseed_redis:6379/10"
     celery_threads: int = 40
+    # where the workers write kofam/bakta/interproscan job folders (<bioseed_dir>/<tool>/run/<job>/)
+    bioseed_dir: Path = Path("/home/fliu/bioseed_tools")
     # FuncFinder scripts: their result parsers are reused so overlay rows match the stacks
     funcfinder_scripts: Path = Path.home() / "FuncFinder/scripts"
 
