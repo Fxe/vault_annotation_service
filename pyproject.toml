@@ -1,0 +1,38 @@
+[project]
+name = "vault-annotation"
+version = "0.1.0"
+description = "Protein annotation service over the vault annotation_quality stacks (FastAPI)"
+readme = "README.md"
+authors = [
+    { name = "fliu", email = "fliu@anl.gov" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "celery[redis]>=5.7.0",
+    "duckdb>=2.0.1",
+    "fastapi>=0.165.2",
+    "numpy>=2.5.5",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1",
+    "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+va-index = "vault_annotation.index:main"
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "httpx2>=2.18.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
