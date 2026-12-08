@@ -17,7 +17,7 @@ uv run pytest
 ./run.sh                 # build the image if missing, then (re)start the container on port 8010
 ./run.sh --build         # rebuild first
 ./run.sh index kofam_stack bakta interproscan proteins   # build presence indexes, then exit
-docker logs -f vault-annotation-service
+docker logs -f bioseed_vault_annotation_service
 ```
 
 `run.sh` mounts the host folders below at fixed paths inside the container. Override any of them from the environment

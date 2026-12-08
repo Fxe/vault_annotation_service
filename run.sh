@@ -10,8 +10,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-IMAGE="${IMAGE:-vault-annotation-service:latest}"
-NAME="${NAME:-vault-annotation-service}"
+IMAGE="${IMAGE:-bioseed_vault_annotation_service:latest}"
+NAME="${NAME:-bioseed_vault_annotation_service}"
 PORT="${PORT:-8010}"
 # docker network that can reach the celery broker; "host" uses the host's network and DNS
 DOCKER_NETWORK="${DOCKER_NETWORK:-host}"
