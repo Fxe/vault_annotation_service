@@ -25,8 +25,6 @@ AQ_ROOT="${AQ_ROOT:-/storage/fliu/data/vault/annotation_quality}"
 DATA_DIR="${DATA_DIR:-/storage/fliu/data/vault_annotation_service}"
 # worker job folders, read to collect kofam/bakta/interproscan results (<tool>/run/<job>/)
 BIOSEED_DIR="${BIOSEED_DIR:-/home/fliu/bioseed_tools}"
-# FuncFinder scripts: result parsers (extract_kofam, extract_interproscan, memloc)
-FUNCFINDER_SCRIPTS="${FUNCFINDER_SCRIPTS:-/home/fliu/FuncFinder/scripts}"
 
 # ---- service settings (passed through when set; see README) ----------------------------------
 VA_ENABLED_METHODS="${VA_ENABLED_METHODS:-kofam,bakta,interproscan}"
@@ -34,7 +32,7 @@ VA_BROKER_URL="${VA_BROKER_URL:-redis://bioseed_redis:6379/10}"
 PASS_ENV=(VA_BATCH_THRESHOLD VA_MAX_WAIT_S VA_MAX_BATCH VA_QUEUES VA_TASKS VA_RUNNER VA_CORS_ORIGINS
           VA_POLL_INTERVAL_S VA_CELERY_THREADS)
 
-for d in "$AQ_ROOT" "$BIOSEED_DIR" "$FUNCFINDER_SCRIPTS"; do
+for d in "$AQ_ROOT" "$BIOSEED_DIR"; do
     [[ -d "$d" ]] || { echo "missing directory: $d" >&2; exit 1; }
 done
 mkdir -p "$DATA_DIR"
@@ -51,7 +49,6 @@ args=(
     -v "$AQ_ROOT:/data/annotation_quality:ro"
     -v "$DATA_DIR:/data/service:rw"
     -v "$BIOSEED_DIR:/data/bioseed_tools:ro"
-    -v "$FUNCFINDER_SCRIPTS:/opt/funcfinder/scripts:ro"
     -e PORT="$PORT"
     -e VA_ENABLED_METHODS="$VA_ENABLED_METHODS"
     -e VA_BROKER_URL="$VA_BROKER_URL"

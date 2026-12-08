@@ -21,19 +21,23 @@ def inputs(seqs):
 
 
 async def test_two_users_overlap_never_sent_twice(settings):
-    """User A sends 4000, user B 5000 of which 3500 overlap A: each protein goes out exactly once."""
+    """User A sends 4000, user B 5000, 3500 shared: each protein goes out exactly once, whoever is first."""
     s, ov = sched(settings)
     seqs = make_seqs(5500, 7)
     a, b = seqs[:4000], seqs[500:5500]
     ra, rb = await asyncio.gather(s.submit(inputs(a)), s.submit(inputs(b)))
     sent = [h for batch in s.runner.sent for h in batch]
     assert len(sent) == len(set(sent)), "a protein was sent twice"
-    # A went first (gather starts it first): its 4000 hit the threshold and launched one batch
-    assert ra.counts == {"annotated": 0, "joined": 0, "queued": 4000, "rejected": 0, "total": 4000}
-    assert len(ra.launched) == 1
-    # B joined the 3500 already in flight and queued only its 1500 new ones (below threshold: wait)
-    assert rb.counts == {"annotated": 0, "joined": 3500, "queued": 1500, "rejected": 0, "total": 5000}
-    assert rb.launched == [] and len(s.pending) == 1500
+    # either request may reach the barrier first; the first queues all of its proteins and launches them
+    first, second = (ra, rb) if ra.launched else (rb, ra)
+    overlap = 3500
+    assert len(first.launched) == 1 and first.counts["queued"] == first.counts["total"]
+    assert first.counts["joined"] == 0 and first.counts["annotated"] == 0
+    # the second joins the overlap already in flight and queues only its own new proteins
+    assert second.counts["joined"] == overlap
+    assert second.counts["queued"] == second.counts["total"] - overlap
+    if second.counts["queued"] < settings.batch_threshold:
+        assert second.launched == [] and len(s.pending) == second.counts["queued"]
     await s.close()
 
 

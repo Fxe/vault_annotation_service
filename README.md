@@ -28,7 +28,6 @@ docker logs -f vault-annotation-service
 | `AQ_ROOT` `/storage/fliu/data/vault/annotation_quality` | `/data/annotation_quality` | ro | annotation stacks + `proteins/` |
 | `DATA_DIR` `/storage/fliu/data/vault_annotation_service` | `/data/service` | rw | `index/`, `overlay.sqlite` |
 | `BIOSEED_DIR` `/home/fliu/bioseed_tools` | `/data/bioseed_tools` | ro | kofam/bakta/interproscan job folders |
-| `FUNCFINDER_SCRIPTS` `/home/fliu/FuncFinder/scripts` | `/opt/funcfinder/scripts` | ro | result parsers |
 
 The container runs as the calling user (`RUN_AS`, default `$(id -u):$(id -g)`) so it can write `DATA_DIR`.
 `DOCKER_NETWORK` (default `host`) must reach the broker (`VA_BROKER_URL`, default `redis://bioseed_redis:6379/10`).
@@ -90,4 +89,7 @@ The barrier lives in one process: **run a single worker**.
 
 `AQ_ROOT`, `DATA_DIR` (default `/storage/fliu/data/vault_annotation_service`), `BIOSEED_DIR`, `BATCH_THRESHOLD`, `MAX_WAIT_S`,
 `MAX_BATCH`, `ENABLED_METHODS`, `QUEUES`, `TASKS`, `RUNNER` (`celery` | `mock`), `BROKER_URL` (default `redis://bioseed_redis:6379/10`),
-`FUNCFINDER_SCRIPTS` (its `extract_kofam`, `extract_interproscan`, `memloc` parsers are reused), `CORS_ORIGINS`.
+`CORS_ORIGINS`.
+
+Result parsers (`parsers.py`) are copies of FuncFinder's `extract_kofam`, `extract_interproscan` and `memloc`
+readers. The service does not need the FuncFinder repo; keep the copies in step if those formats change.
