@@ -5,7 +5,7 @@ stack-shaped records (hash -> record, every hash sent; a protein with no hit has
 CeleryRunner only names a celery task and queue: which machine runs it is decided by the workers that are
 switched on for that queue, not by this service. Defaults are `<method>.<task>` on queue `<method>`
 (overridable per method with VA_TASKS / VA_QUEUES). Argument shapes, alphabet and length limits follow
-FuncFinder/scripts/submit_annotation_jobs.py, and results are parsed with the FuncFinder extract_* helpers,
+FuncFinder/scripts/submit_annotation_jobs.py, and results are parsed with parsers.py (copied from the FuncFinder extract_* scripts),
 so overlay rows match the stacks.
 
 Two ways results come back, per method:
@@ -16,17 +16,15 @@ Two ways results come back, per method:
 from __future__ import annotations
 
 import asyncio
-import importlib
 import json
 import random
 import re
-import sys
-import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Protocol
 
+from . import parsers
 from .config import Settings
 
 KOFAM_DB = "2025-11-03"
@@ -136,12 +134,6 @@ def celery_app(broker: str):
     return _app
 
 
-def funcfinder(module: str, scripts: Path):
-    if str(scripts) not in sys.path:
-        sys.path.insert(0, str(scripts))
-    return importlib.import_module(module)
-
-
 class CeleryRunner:
     def __init__(self, method: str, settings: Settings):
         self.method = method
@@ -188,46 +180,12 @@ class CeleryRunner:
             raise RuntimeError(f"{name}: {len(missing)} of {len(proteins)} proteins missing from the output")
         return {h: records[h] for h in proteins}
 
-    # -- per-method parsing ------------------------------------------------------------------
+    # -- per-method parsing (parsers.py, copied from FuncFinder) ------------------------------------
     def _collect_kofam(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
-        ek = funcfinder("extract_kofam", self.s.funcfinder_scripts)
-        job = self.run_dir / name
-        assigned = ek.read_assignments(job)
-        hits, best, picked, n_blocks, n_ok = ek.scan_tabular(job, assigned)
-        if n_blocks != n_ok:
-            raise RuntimeError(f"{name}: tabular truncated ({n_ok}/{n_blocks} blocks ok)")
-        out = {}
-        for h in proteins:
-            arr = sorted(hits.get(h, []), reverse=True)
-            kos = assigned.get(h, set())
-            rows = []
-            for ko in sorted(kos):
-                if (h, ko) in picked:
-                    score, evalue, bias = picked[(h, ko)]
-                    rows.append({"ko": ko, "score": score, "evalue": evalue, "bias": bias,
-                                 "rank": 1 + sum(1 for x in arr if x > score)})
-            out[h] = {"hash": h, "n_hits": len(arr), "best_ko": best[h][1] if arr else None,
-                      "best_score": arr[0] if arr else None, "second_score": arr[1] if len(arr) > 1 else None,
-                      "hits": sorted(rows, key=lambda r: r["rank"]), "jobs": [name]}
-        return out
+        return parsers.kofam_records(self.run_dir / name, name, proteins)
 
     def _collect_interproscan(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
-        ei = funcfinder("extract_interproscan", self.s.funcfinder_scripts)
-        cols = ei.read_tsv(self.run_dir / name / "output.tsv")
-        hits: dict[str, list] = {h: [] for h in proteins}
-        for r in zip(*(cols[c] for c in ei.TSV_COLUMNS)):
-            r = dict(zip(ei.TSV_COLUMNS, r))
-            if r["protein_id"] not in hits:
-                continue
-            ev = ei.dash(r["evalue"])
-            hits[r["protein_id"]].append({
-                "analysis": r["analysis"], "sig_accession": r["sig_accession"],
-                "sig_description": ei.dash(r["sig_description"]), "start": int(r["start"]),
-                "stop": int(r["stop"]), "evalue": None if ev is None else float(ev), "status": r["status"],
-                "date": r["date"], "ipr_accession": ei.dash(r["ipr_accession"]),
-                "ipr_description": ei.dash(r["ipr_description"]), "go_terms": ei.dash(r["go_terms"]),
-                "pathways": ei.dash(r["pathways"])})
-        return {h: {"hash": h, "n_hits": len(v), "hits": v, "jobs": [name]} for h, v in hits.items()}
+        return parsers.interproscan_records(self.run_dir / name / "output.tsv", name, proteins)
 
     def _collect_bakta(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
         # raw Bakta feature per protein (the stack's flattened columns come from extract_bakta.py)
@@ -254,20 +212,11 @@ class CeleryRunner:
             d.forget()
         return text
 
-    def _collect_memloc(self, name: str, reader: str) -> dict[str, dict]:
-        ml = funcfinder("memloc", self.s.funcfinder_scripts)
-        text = self._fetch_text(name)
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / self.spec.fetch["file"]
-            p.write_text(text)
-            df = ml.read_signalp([str(p)], keep_probs=True) if reader == "signalp" else ml.read_tmbed([str(p)])
-        return {r["hash"]: {**r, "jobs": [name]} for r in df.to_dicts()}
-
     def _collect_signalp6(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
-        return self._collect_memloc(name, "signalp")
+        return parsers.signalp_records(self._fetch_text(name), name)
 
     def _collect_tmbed(self, name: str, proteins: dict[str, str]) -> dict[str, dict]:
-        return self._collect_memloc(name, "tmbed")
+        return parsers.tmbed_records(self._fetch_text(name), name)
 
 
 def make_runner(method: str, settings: Settings) -> Runner:

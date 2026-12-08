@@ -33,7 +33,6 @@ ENV PATH="/app/.venv/bin:$PATH" \
     VA_AQ_ROOT=/data/annotation_quality \
     VA_DATA_DIR=/data/service \
     VA_BIOSEED_DIR=/data/bioseed_tools \
-    VA_FUNCFINDER_SCRIPTS=/opt/funcfinder/scripts \
     HOME=/tmp
 
 WORKDIR /app
